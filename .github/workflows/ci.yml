@@ -1,0 +1,26 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: pg }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s
+          --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev postgresql-client
+      - run: make
+      - name: Integration tests
+        env:
+          PGCHECK_TEST_DSN: "host=localhost port=5432 user=postgres password=pg dbname=postgres"
+        run: make test
+      - name: Sanitizers
+        run: |
+          make clean
+          make CFLAGS="-std=c11 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror" LDFLAGS="-fsanitize=address,undefined"
+          PGCHECK_TEST_DSN="host=localhost port=5432 user=postgres password=pg dbname=postgres" make test
